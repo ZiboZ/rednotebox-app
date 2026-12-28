@@ -1,0 +1,19 @@
+{
+  "name": "小红书发稿箱",
+  "short_name": "小红书发稿箱",
+  "description": "极简待发图文整理、一键存图并拉起小红书发布页",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
+  "icons": [
+    {
+      "src": "./icon-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
