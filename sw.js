@@ -1,16 +1,24 @@
-const CACHE_NAME = 'rednotebox-shell-v4';
+const CACHE_NAME = 'rednotebox-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=141',
+  './app.js?v=141',
   './manifest.json',
   './icon-1024.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        SHELL_ASSETS.map((u) =>
+          fetch(u, { cache: 'no-store' })
+            .then((r) => (r.ok ? cache.put(u, r) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -30,7 +38,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((resp) => {
         if (resp && resp.status === 200) {
           const copy = resp.clone();

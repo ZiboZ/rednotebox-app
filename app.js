@@ -1105,6 +1105,24 @@
       openLockScreen('set1');
     });
 
+    const forceUpdateBtn = el('forceUpdateAppBtn');
+    if (forceUpdateBtn) {
+      forceUpdateBtn.addEventListener('click', async () => {
+        showToast('正在拉取最新 App 版本…');
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map((r) => r.unregister()));
+          }
+        } catch {}
+        window.location.replace(`${window.location.pathname}?r=${Date.now()}`);
+      });
+    }
+
     el('clearCacheBtn').addEventListener('click', async () => {
       await idbClear();
       objectUrlCache.forEach((u) => URL.revokeObjectURL(u));
@@ -1273,7 +1291,15 @@
   wireEvents();
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloaded) return;
+      swReloaded = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => { reg.update().catch(() => {}); })
+      .catch(() => {});
   }
 
   const savedPinHash = localStorage.getItem(STORAGE_KEYS.PIN_HASH);

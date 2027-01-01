@@ -10,7 +10,7 @@
   <title>小红书发稿箱</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-1024.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=141" />
 </head>
 <body>
   <!-- PIN 密码锁层 -->
@@ -275,14 +275,15 @@
 
         <div class="divider"></div>
         <button id="changePinBtn" class="btn-ghost full-btn">修改 4 位解锁密码</button>
+        <button id="forceUpdateAppBtn" class="btn-ghost full-btn">🔄 强制检查并更新 App 版本</button>
         <button id="clearCacheBtn" class="btn-danger-text full-btn">清理本机图片缓存</button>
-        <div class="app-version">RedNoteBox v1.4 · 支持删除待发 · 预审转待发布 · 哈希防缓存</div>
+        <div class="app-version">RedNoteBox v1.4.1 · 支持删除待发 · 预审转待发布 · 自动热更新</div>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=141"></script>
 </body>
 </html>
