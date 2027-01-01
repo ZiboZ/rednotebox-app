@@ -686,6 +686,19 @@
       const stageText = promotedOnMobile ? '待发布 · 新' : bucketDisplayName(effBucket);
       const stageClass = (effBucket === 'approved') ? 'ready' : effBucket;
       const reqPending = pendingAiRequestCount(note.id);
+      const canPromote = !isPublished(note.id) && !isDeleted(note.id) && effBucket !== 'ready' && effBucket !== 'approved';
+      const quickBtnsHtml = isDeleted(note.id)
+        ? `<div class="card-quick-actions">
+             <button class="cq-btn cq-restore" data-act="restore" type="button">↩ 恢复待发</button>
+           </div>`
+        : (!isPublished(note.id)
+          ? `<div class="card-quick-actions">
+               ${canPromote
+                 ? '<button class="cq-btn cq-promote" data-act="promote" type="button">✅ 转待发布</button>'
+                 : (promotedOnMobile ? '<button class="cq-btn cq-undo" data-act="undo-promote" type="button">↩ 撤回预审</button>' : '')}
+               <button class="cq-btn cq-del" data-act="delete" type="button">🗑 删除</button>
+             </div>`
+          : '');
       card.innerHTML = `
         <div class="card-cover-wrap">
           <img id="${coverId}" class="card-cover" alt="" />
@@ -700,9 +713,35 @@
         <div class="card-body">
           <div class="card-title"></div>
           ${note.collection ? `<div class="card-sub">${note.collection}</div>` : ''}
+          ${quickBtnsHtml}
         </div>
       `;
       card.querySelector('.card-title').textContent = effectiveTitle(note);
+      card.querySelectorAll('.cq-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = btn.dataset.act;
+          if (act === 'promote') {
+            promoteNoteToReady(note.id, true);
+            renderList();
+            showToast('✅ 已转为「待发布」');
+          } else if (act === 'undo-promote') {
+            promoteNoteToReady(note.id, false);
+            renderList();
+            showToast('↩ 已撤回原预审状态');
+          } else if (act === 'delete') {
+            const t = effectiveTitle(note);
+            if (!confirm(`确认删除待发《${t}》吗？\n同步电脑后将安全移入废纸篓（同步前可在「已删」页签撤销）。`)) return;
+            markDeleted(note.id, true);
+            renderList();
+            showToast('🗑 已删除待发（可在「已删」恢复）');
+          } else if (act === 'restore') {
+            markDeleted(note.id, false);
+            renderList();
+            showToast('↩ 已恢复到「待发」');
+          }
+        });
+      });
       card.addEventListener('click', () => openDetail(note.id));
       grid.appendChild(card);
 
@@ -1291,9 +1330,10 @@
   wireEvents();
 
   if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
     let swReloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (swReloaded) return;
+      if (!hadController || swReloaded) return;
       swReloaded = true;
       window.location.reload();
     });

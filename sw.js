@@ -1,9 +1,9 @@
-const CACHE_NAME = 'rednotebox-shell-v5';
+const CACHE_NAME = 'rednotebox-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=141',
-  './app.js?v=141',
+  './styles.css?v=150',
+  './app.js?v=150',
   './manifest.json',
   './icon-1024.png'
 ];

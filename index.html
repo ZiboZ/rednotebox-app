@@ -10,7 +10,7 @@
   <title>小红书发稿箱</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon-1024.png" />
-  <link rel="stylesheet" href="./styles.css?v=141" />
+  <link rel="stylesheet" href="./styles.css?v=150" />
 </head>
 <body>
   <!-- PIN 密码锁层 -->
@@ -38,7 +38,7 @@
   <!-- 主界面：列表页 -->
   <div id="listView" class="page hidden">
     <header class="topbar">
-      <div class="topbar-title">小红书发稿箱</div>
+      <div class="topbar-title">小红书发稿箱 <span class="ver-pill">v1.5</span></div>
       <div class="topbar-actions">
         <button id="syncBtn" class="icon-btn" title="同步">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -123,13 +123,7 @@
     </header>
 
     <main class="detail-scroll">
-      <!-- 横滑成图轮播 -->
-      <div class="carousel-wrap">
-        <div id="slideCarousel" class="carousel"></div>
-        <div id="slideCounter" class="slide-counter">1 / 1</div>
-      </div>
-
-      <!-- 状态流转与管理操作栏（预审转待发布 / 删除待发） -->
+      <!-- 状态流转与管理操作栏置顶（图片上方，零下滑第一眼可见） -->
       <section id="stageActionBar" class="stage-bar">
         <div class="stage-info">
           <span class="stage-dot" id="detailStageDot"></span>
@@ -140,6 +134,12 @@
           <button id="deleteDraftBtn" class="btn-delete-draft" type="button">🗑 删除待发</button>
         </div>
       </section>
+
+      <!-- 横滑成图轮播 -->
+      <div class="carousel-wrap">
+        <div id="slideCarousel" class="carousel"></div>
+        <div id="slideCounter" class="slide-counter">1 / 1</div>
+      </div>
 
       <!-- 给 AI 提整篇修改意见（支持语音输入） -->
       <section class="field-card ai-req-card">
@@ -277,13 +277,13 @@
         <button id="changePinBtn" class="btn-ghost full-btn">修改 4 位解锁密码</button>
         <button id="forceUpdateAppBtn" class="btn-ghost full-btn">🔄 强制检查并更新 App 版本</button>
         <button id="clearCacheBtn" class="btn-danger-text full-btn">清理本机图片缓存</button>
-        <div class="app-version">RedNoteBox v1.4.1 · 支持删除待发 · 预审转待发布 · 自动热更新</div>
+        <div class="app-version">RedNoteBox v1.5 · 卡片直达删除与转待发 · 顶部置顶操作栏</div>
       </div>
     </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./app.js?v=141"></script>
+  <script src="./app.js?v=150"></script>
 </body>
 </html>
