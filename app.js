@@ -22,6 +22,7 @@
   let feed = loadJSON(STORAGE_KEYS.FEED, { notes: [] });
   let state = loadJSON(STORAGE_KEYS.STATE, { updatedAt: null, notes: {} });
   let activeTab = 'draft';
+  let activeBucketFilter = 'all';
   let currentNoteId = null;
   let isSyncing = false;
   let pinMode = 'unlock'; // 'set1' | 'set2' | 'unlock'
@@ -189,6 +190,23 @@
     return !!(e && e.status === 'published');
   }
 
+  function isDeleted(noteId) {
+    const e = getNoteEntry(noteId);
+    return !!(e && e.status === 'deleted');
+  }
+
+  function effectiveBucket(note) {
+    const e = getNoteEntry(note.id);
+    if (e && e.bucketOverride) return e.bucketOverride;
+    return note.bucket || 'pre-reviewed';
+  }
+
+  function bucketDisplayName(bucket) {
+    if (bucket === 'ready' || bucket === 'approved') return '待发布';
+    if (bucket === 'pending-review') return '待审核';
+    return '预审';
+  }
+
   function effectiveTitle(note) {
     const e = getNoteEntry(note.id);
     return (e && e.editedTitle != null) ? e.editedTitle : note.title;
@@ -302,11 +320,40 @@
     const now = new Date().toISOString();
     existing.status = pub ? 'published' : 'draft';
     existing.publishedAt = pub ? now : null;
+    if (pub) existing.deletedAt = null;
     existing.updatedAt = now;
     state.notes[noteId] = existing;
     state.updatedAt = now;
     saveJSON(STORAGE_KEYS.STATE, state);
     if (pub && localStorage.getItem(STORAGE_KEYS.PENDING_RETURN) === noteId) {
+      localStorage.removeItem(STORAGE_KEYS.PENDING_RETURN);
+    }
+    pushStateSilently();
+  }
+
+  function promoteNoteToReady(noteId, toReady) {
+    const existing = state.notes[noteId] || { status: 'draft' };
+    const now = new Date().toISOString();
+    existing.bucketOverride = toReady ? 'ready' : null;
+    existing.promotedAt = toReady ? now : null;
+    existing.updatedAt = now;
+    state.notes[noteId] = existing;
+    state.updatedAt = now;
+    saveJSON(STORAGE_KEYS.STATE, state);
+    pushStateSilently();
+  }
+
+  function markDeleted(noteId, del) {
+    const existing = state.notes[noteId] || { status: 'draft' };
+    const now = new Date().toISOString();
+    existing.status = del ? 'deleted' : 'draft';
+    existing.deletedAt = del ? now : null;
+    if (del) existing.publishedAt = null;
+    existing.updatedAt = now;
+    state.notes[noteId] = existing;
+    state.updatedAt = now;
+    saveJSON(STORAGE_KEYS.STATE, state);
+    if (del && localStorage.getItem(STORAGE_KEYS.PENDING_RETURN) === noteId) {
       localStorage.removeItem(STORAGE_KEYS.PENDING_RETURN);
     }
     pushStateSilently();
@@ -556,7 +603,7 @@
 
   function renderReturnBanner() {
     const pendingId = localStorage.getItem(STORAGE_KEYS.PENDING_RETURN);
-    if (!pendingId || isPublished(pendingId)) {
+    if (!pendingId || isPublished(pendingId) || isDeleted(pendingId)) {
       el('returnBanner').classList.add('hidden');
       return;
     }
@@ -571,24 +618,58 @@
 
   function renderList() {
     const allNotes = feed.notes || [];
-    const drafts = allNotes.filter((n) => !isPublished(n.id));
+    const draftsAll = allNotes.filter((n) => !isPublished(n.id) && !isDeleted(n.id));
     const pubs = allNotes
-      .filter((n) => isPublished(n.id))
+      .filter((n) => isPublished(n.id) && !isDeleted(n.id))
       .sort((a, b) => ((getNoteEntry(b.id)?.publishedAt || '').localeCompare(getNoteEntry(a.id)?.publishedAt || '')));
+    const deletedList = allNotes
+      .filter((n) => isDeleted(n.id))
+      .sort((a, b) => ((getNoteEntry(b.id)?.deletedAt || '').localeCompare(getNoteEntry(a.id)?.deletedAt || '')));
 
-    el('draftCount').textContent = drafts.length;
+    el('draftCount').textContent = draftsAll.length;
     el('publishedCount').textContent = pubs.length;
+    el('deletedCount').textContent = deletedList.length;
+    el('deletedTabBtn').classList.toggle('hidden', deletedList.length === 0 && activeTab !== 'deleted');
 
-    const list = activeTab === 'draft' ? drafts : pubs;
+    // Update bucket filter counts
+    const readyList = draftsAll.filter((n) => {
+      const b = effectiveBucket(n);
+      return b === 'ready' || b === 'approved';
+    });
+    const pendingList = draftsAll.filter((n) => effectiveBucket(n) === 'pending-review');
+    const preList = draftsAll.filter((n) => {
+      const b = effectiveBucket(n);
+      return b !== 'ready' && b !== 'approved' && b !== 'pending-review';
+    });
+    el('cntAll').textContent = draftsAll.length;
+    el('cntReady').textContent = readyList.length;
+    el('cntPending').textContent = pendingList.length;
+    el('cntPre').textContent = preList.length;
+    el('bucketFilters').classList.toggle('hidden', activeTab !== 'draft');
+
+    let draftsFiltered = draftsAll;
+    if (activeBucketFilter === 'ready') draftsFiltered = readyList;
+    else if (activeBucketFilter === 'pending-review') draftsFiltered = pendingList;
+    else if (activeBucketFilter === 'pre-reviewed') draftsFiltered = preList;
+
+    const list = activeTab === 'draft' ? draftsFiltered : (activeTab === 'published' ? pubs : deletedList);
     const grid = el('noteGrid');
     grid.innerHTML = '';
 
     if (list.length === 0) {
       el('emptyState').classList.remove('hidden');
-      el('emptyTitle').textContent = activeTab === 'draft' ? '暂无待发笔记' : '还没有已发记录';
-      el('emptySub').textContent = activeTab === 'draft'
-        ? (hasValidGitHubConfig() ? '点右上角刷新同步电脑端新审好的笔记' : '先点右上角设置填入 GitHub Token 同步待发笔记')
-        : '发完一篇点一下「已发 ✅」就会自动归档到这里';
+      if (activeTab === 'deleted') {
+        el('emptyTitle').textContent = '回收站为空';
+        el('emptySub').textContent = '手机删掉的待发会先暂存这里，同步电脑后自动移入废纸篓';
+      } else if (activeTab === 'draft') {
+        el('emptyTitle').textContent = activeBucketFilter === 'all' ? '暂无待发笔记' : `暂无「${bucketDisplayName(activeBucketFilter)}」笔记`;
+        el('emptySub').textContent = hasValidGitHubConfig()
+          ? '点右上角刷新同步电脑端新审好的笔记'
+          : '先点右上角设置填入 GitHub Token 同步待发笔记';
+      } else {
+        el('emptyTitle').textContent = '还没有已发记录';
+        el('emptySub').textContent = '发完一篇点一下「已发 ✅」就会自动归档到这里';
+      }
       return;
     }
     el('emptyState').classList.add('hidden');
@@ -598,20 +679,23 @@
       card.className = 'note-card';
       const coverId = `cover_${note.id}`;
       const pubTime = isPublished(note.id) ? formatDateShort(getNoteEntry(note.id)?.publishedAt) : '';
+      const delTime = isDeleted(note.id) ? formatDateShort(getNoteEntry(note.id)?.deletedAt) : '';
 
-      const stageText = note.bucket === 'pending-review'
-        ? '待审核'
-        : (note.bucket === 'ready' ? '待发布' : 'Pre');
+      const effBucket = effectiveBucket(note);
+      const promotedOnMobile = !!(getNoteEntry(note.id)?.bucketOverride === 'ready' && note.bucket !== 'ready');
+      const stageText = promotedOnMobile ? '待发布 · 新' : bucketDisplayName(effBucket);
+      const stageClass = (effBucket === 'approved') ? 'ready' : effBucket;
       const reqPending = pendingAiRequestCount(note.id);
       card.innerHTML = `
         <div class="card-cover-wrap">
           <img id="${coverId}" class="card-cover" alt="" />
           <div class="badge-count">${note.imageCount}P</div>
-          ${!isPublished(note.id) ? `<div class="badge-stage ${note.bucket || ''}">${stageText}</div>` : ''}
+          ${(!isPublished(note.id) && !isDeleted(note.id)) ? `<div class="badge-stage ${stageClass}">${stageText}</div>` : ''}
           ${reqPending > 0
             ? `<div class="badge-req">🤖 ${reqPending}条待改</div>`
-            : ((!isPublished(note.id) && hasEdits(note)) ? '<div class="badge-edited">已改</div>' : '')}
+            : ((!isPublished(note.id) && !isDeleted(note.id) && hasEdits(note)) ? '<div class="badge-edited">已改</div>' : '')}
           ${pubTime ? `<div class="badge-pub">已发 ${pubTime}</div>` : ''}
+          ${delTime ? `<div class="badge-pub" style="background:rgba(82,82,91,0.88);">已删 ${delTime}</div>` : ''}
         </div>
         <div class="card-body">
           <div class="card-title"></div>
@@ -696,8 +780,58 @@
   function updateDetailPublishToggle() {
     const btn = el('detailPublishToggle');
     const pub = isPublished(currentNoteId);
+    const del = isDeleted(currentNoteId);
+    btn.classList.toggle('hidden', del);
     btn.textContent = pub ? '移回待发' : '已发 ✅';
     btn.classList.toggle('is-published', pub);
+    updateDetailStageBar();
+  }
+
+  function updateDetailStageBar() {
+    const note = (feed.notes || []).find((n) => n.id === currentNoteId);
+    if (!note) return;
+    const pub = isPublished(note.id);
+    const del = isDeleted(note.id);
+    const effBucket = effectiveBucket(note);
+    const promotedOnMobile = !!(getNoteEntry(note.id)?.bucketOverride === 'ready' && note.bucket !== 'ready');
+
+    const dot = el('detailStageDot');
+    const txt = el('detailStageText');
+    const promoteBtn = el('promoteReadyBtn');
+    const delBtn = el('deleteDraftBtn');
+
+    dot.className = 'stage-dot';
+    if (del) {
+      dot.classList.add('deleted');
+      txt.textContent = '已删除（同步后移入废纸篓）';
+      promoteBtn.classList.add('hidden');
+      delBtn.textContent = '↩ 恢复待发';
+      delBtn.classList.add('is-restore');
+    } else if (pub) {
+      dot.classList.add('published');
+      txt.textContent = '状态：已发布';
+      promoteBtn.classList.add('hidden');
+      delBtn.textContent = '🗑 删除记录';
+      delBtn.classList.remove('is-restore');
+    } else {
+      const stageCls = (effBucket === 'approved') ? 'ready' : effBucket;
+      dot.classList.add(stageCls);
+      txt.textContent = promotedOnMobile
+        ? '状态：待发布（刚转正）'
+        : `状态：${bucketDisplayName(effBucket)}`;
+      if (effBucket !== 'ready' && effBucket !== 'approved') {
+        promoteBtn.classList.remove('hidden', 'is-undo');
+        promoteBtn.textContent = '✅ 转为待发布';
+      } else if (promotedOnMobile) {
+        promoteBtn.classList.remove('hidden');
+        promoteBtn.classList.add('is-undo');
+        promoteBtn.textContent = '↩ 撤回预审';
+      } else {
+        promoteBtn.classList.add('hidden');
+      }
+      delBtn.textContent = '🗑 删除待发';
+      delBtn.classList.remove('is-restore');
+    }
   }
 
   function renderAiRequestList() {
@@ -924,6 +1058,14 @@
       });
     });
 
+    document.querySelectorAll('.filter-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeBucketFilter = btn.dataset.bucket;
+        document.querySelectorAll('.filter-chip').forEach((b) => b.classList.toggle('active', b === btn));
+        renderList();
+      });
+    });
+
     el('syncBtn').addEventListener('click', () => syncWithGitHub(true));
     el('lockNowBtn').addEventListener('click', () => {
       el('listView').classList.add('hidden');
@@ -1036,6 +1178,41 @@
       if (pub) {
         setTimeout(() => el('backBtn').click(), 500);
       }
+    });
+
+    el('promoteReadyBtn').addEventListener('click', () => {
+      if (!currentNoteId) return;
+      const note = (feed.notes || []).find((n) => n.id === currentNoteId);
+      if (!note) return;
+      const promotedOnMobile = !!(getNoteEntry(note.id)?.bucketOverride === 'ready' && note.bucket !== 'ready');
+      if (promotedOnMobile) {
+        promoteNoteToReady(note.id, false);
+        updateDetailStageBar();
+        showToast('↩ 已撤回原预审状态');
+      } else {
+        promoteNoteToReady(note.id, true);
+        updateDetailStageBar();
+        showToast('✅ 已转为「待发布」，电脑同步后自动移入待发布目录');
+      }
+    });
+
+    el('deleteDraftBtn').addEventListener('click', () => {
+      if (!currentNoteId) return;
+      const note = (feed.notes || []).find((n) => n.id === currentNoteId);
+      if (!note) return;
+      if (isDeleted(note.id)) {
+        markDeleted(note.id, false);
+        updateDetailPublishToggle();
+        showToast('↩ 已恢复到「待发」');
+        return;
+      }
+      const title = effectiveTitle(note);
+      if (!confirm(`确认删除待发《${title}》吗？\n同步到电脑后将安全移入废纸篓（同步前可在「已删」页签撤销）。`)) {
+        return;
+      }
+      markDeleted(note.id, true);
+      showToast('🗑 已删除待发（可在「已删」页签撤销）');
+      setTimeout(() => el('backBtn').click(), 350);
     });
 
     el('slideCarousel').addEventListener('scroll', () => {
